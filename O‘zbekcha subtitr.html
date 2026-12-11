@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>O‘zbekcha subtitr</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#f6f5f1;--card:#fff;--tx:#1c1b18;--mu:#6b6a63;--ac:#1f6f5c;--bd:#dcdad2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#151513;--card:#201f1c;--tx:#efede6;--mu:#a09e94;--ac:#4fc3a1;--bd:#38362f}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#151513;--card:#201f1c;--tx:#efede6;--mu:#a09e94;--ac:#4fc3a1;--bd:#38362f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:.2em 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
+.mu{color:var(--mu);font-size:.9rem}
+.stage{position:relative;background:#000;border-radius:10px;overflow:hidden}
+video{width:100%;max-height:60vh;display:block}
+#sub{position:absolute;left:4%;right:4%;bottom:12%;text-align:center;color:#fff;font-size:clamp(15px,3.4vw,24px);font-weight:600;text-shadow:0 0 4px #000,0 0 4px #000,1px 1px 2px #000;pointer-events:none;white-space:pre-wrap}
+button,input,textarea{font:inherit;color:var(--tx)}
+button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+input[type=text],textarea,input[type=number]{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.row>input[type=text]{flex:1;min-width:180px}
+.cue{display:grid;grid-template-columns:70px 70px 1fr auto;gap:6px;margin:6px 0}
+.map span{display:inline-block;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:2px 8px;margin:2px}
+@media(max-width:520px){.cue{grid-template-columns:1fr 1fr}.cue input[type=text]{grid-column:1/3}}
+</style></head>
+<body><main>
+<h1>O‘zbekcha subtitr qo‘yish</h1>
+<p class="mu">Videoni yuklang, subtitr qo‘shing – matn avtomatik maxsus harflarga almashadi.</p>
+
+<div class="card">
+  <input type="file" id="vf" accept="video/*">
+  <div class="stage" style="margin-top:10px"><video id="v" controls playsinline></video><div id="sub"></div></div>
+</div>
+
+<div class="card">
+  <b>Harf almashtirish</b>
+  <div class="map" style="margin:6px 0"><span>sh → ş</span><span>g‘ → ğ</span><span>o‘ → ö</span><span>ch → ç</span></div>
+  <label><input type="checkbox" id="conv" checked> Yoqilgan</label>
+  <div class="mu" id="demo"></div>
+</div>
+
+<div class="card">
+  <button id="gen" style="width:100%;padding:14px;font-size:1.05rem">🎬 Yaratish</button>
+  <div class="mu" id="st" style="margin-top:8px"></div>
+  <div id="list"></div>
+</div>
+</main>
+<script>
+var v=document.getElementById("v"),subEl=document.getElementById("sub"),list=document.getElementById("list");
+var cues=[];
+function conv(s){
+  if(!document.getElementById("conv").checked)return s;
+  var q="[‘’ʻʼ'`´]";
+  return s.replace(new RegExp("([Gg])"+q,"g"),function(m,a){return a=="G"?"Ğ":"ğ"})
+   .replace(new RegExp("([Oo])"+q,"g"),function(m,a){return a=="O"?"Ö":"ö"})
+   .replace(/sh/g,"ş").replace(/Sh/g,"Ş").replace(/SH/g,"Ş")
+   .replace(/ch/g,"ç").replace(/Ch/g,"Ç").replace(/CH/g,"Ç");
+}
+function demo(){document.getElementById("demo").textContent="Misol: "+conv("shahar, g‘isht, o‘quvchi, choy");}
+document.getElementById("conv").onchange=function(){demo();render();show();};demo();
+
+document.getElementById("vf").onchange=function(e){
+  var f=e.target.files[0];if(!f)return;v.src=URL.createObjectURL(f);
+};
+function fmt(t){t=Math.max(0,t);var h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=Math.floor(t%60),ms=Math.round((t%1)*1000);
+  function p(n,l){return String(n).padStart(l||2,"0")}return p(h)+":"+p(m)+":"+p(s)+","+p(ms,3);}
+function parseT(s){var m=s.trim().replace(",",".").split(":").map(parseFloat);var t=0;for(var i=0;i<m.length;i++)t=t*60+(m[i]||0);return t;}
+function add(text,start,end){
+  if(!text.trim())return;
+  if(start==null)start=v.currentTime;
+  if(end==null)end=start+3;
+  cues.push({s:start,e:end,t:text.trim()});
+  cues.sort(function(a,b){return a.s-b.s});render();
+}
+
+function render(){
+  list.innerHTML="";
+  cues.forEach(function(c,i){
+    var d=document.createElement("div");d.className="cue";
+    var a=document.createElement("input");a.type="number";a.step="0.1";a.value=c.s.toFixed(1);a.title="boshlanish (s)";
+    a.onchange=function(){c.s=parseFloat(a.value)||0;};
+    var b=document.createElement("input");b.type="number";b.step="0.1";b.value=c.e.toFixed(1);b.title="tugash (s)";
+    b.onchange=function(){c.e=parseFloat(b.value)||0;};
+    var t=document.createElement("input");t.type="text";t.value=c.t;
+    t.onchange=function(){c.t=t.value;show();};
+    var x=document.createElement("button");x.className="g";x.textContent="✕";
+    x.onclick=function(){cues.splice(i,1);render();};
+    d.append(a,b,t,x);
+    var pv=document.createElement("div");pv.className="mu";pv.style.gridColumn="1/-1";pv.textContent="→ "+conv(c.t);
+    d.append(pv);list.append(d);
+  });
+}
+function show(){
+  var t=v.currentTime,txt="";
+  for(var i=0;i<cues.length;i++){if(t>=cues[i].s&&t<cues[i].e){txt=cues[i].t;break;}}
+  subEl.textContent=conv(txt);
+}
+v.addEventListener("timeupdate",show);v.addEventListener("seeked",show);
+
+function toSRT(){return cues.map(function(c,i){return (i+1)+"\n"+fmt(c.s)+" --> "+fmt(c.e)+"\n"+conv(c.t)+"\n"}).join("\n");}
+function st(m){document.getElementById("st").textContent=m;}
+
+
+var rec=null;
+document.getElementById("gen").onclick=function(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){st("Bu brauzer ovozni tanishni qo‘llamaydi. Chrome’dan foydalaning.");return;}
+  if(rec){rec.stop();rec=null;st("To‘xtatildi.");return;}
+  rec=new SR();rec.lang="uz-UZ";rec.continuous=true;rec.interimResults=false;
+  var last=v.currentTime;
+  rec.onresult=function(ev){
+    for(var i=ev.resultIndex;i<ev.results.length;i++){
+      if(ev.results[i].isFinal){
+        var now=v.currentTime,s=Math.max(0,now-3);
+        add(ev.results[i][0].transcript,Math.max(s,last-0.2),now+0.5);last=now;
+      }
+    }
+  };
+  rec.onerror=function(e){st("Xato: "+e.error);};
+  rec.onend=function(){if(rec){try{rec.start();}catch(x){}}};
+  if(!v.src){st("Avval videoni yuklang.");rec=null;return;}
+  cues=[];render();v.currentTime=0;
+  v.onended=function(){if(rec){var r=rec;rec=null;r.stop();st("Tayyor: "+cues.length+" ta subtitr yaratildi.");}};
+  rec.start();v.play();
+  st("Tinglanmoqda… video ovozi mikrofonga tushishi kerak (dinamikdan). Qayta bosing – to‘xtaydi. Natijani keyin tahrirlang.");
+};
+</script></body></html>
